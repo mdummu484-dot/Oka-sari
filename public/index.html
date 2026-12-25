@@ -1,0 +1,33 @@
+<!doctype html><html lang="en-IN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<title>Luxury barber shop with online booking</title><meta name="description" content="Book haircuts, beard trims and grooming online. See prices and opening hours.">
+<div id="app" v-cloak><p v-if="!s" style="padding:2rem">{{err||'Loading…'}}</p><template v-else>
+<nav><b>{{s.name}}</b><span>{{s.isOpen?'🟢 OPEN NOW':'🔴 CLOSED'}}</span></nav>
+<section class="hero" :style="{backgroundImage:'linear-gradient(#0003,#000e),url('+s.hero+')'}"><h1>{{s.name}}</h1><p>{{s.tagline}}</p><p v-if="s.offer">{{s.offer}}</p>
+<div class="row"><a class="btn" href="#book">Book your appointment</a><a class="btn ghost" href="#services">Explore our services</a></div></section>
+<section id="services"><h2>Services and styles</h2><div class="grid"><article class="card" v-for="x in s.services"><img :src="x.image" :alt="x.name" loading="lazy"><div class="price"><h3>{{x.name}}</h3><span>₹{{x.price}}</span></div><p>{{x.about}}</p><div class="row"><button class="ghost" @click="pick(x.id)">Book {{x.name}}</button></div></article></div></section>
+<section id="book" class="panel"><h2>Book your chair</h2>
+<div v-if="done"><h3>{{done.status=='confirmed'?'Booking confirmed':done.status=='pending'?'Request received, awaiting shop approval':'Payment received, but the slot was lost. Call us.'}}</h3><p>{{done.ref}}: {{done.service}} with {{done.barber}}, {{done.date}} at {{done.time}}. ₹{{done.price}} {{done.paid?'paid':'due at the shop'}}.</p><div class="row"><button @click="done=null;load()">Book another</button></div></div>
+<form v-else @submit.prevent="book"><div class="grid"><div>
+<label>Service<select v-model="f.serviceId" required><option v-for="x in s.services" :value="x.id">{{x.name}} (₹{{x.price}})</option></select></label>
+<label>Barber<select v-model="f.barber" @change="load" required><option v-for="b in s.barbers.split(',')">{{b.trim()}}</option></select></label>
+<label>Date<input type="date" v-model="f.date" :min="s.today" @change="load" required></label></div><div>
+<label>Time<select v-model="f.time" required><option v-for="t in slots">{{t}}</option></select></label><p v-if="f.date&&!slots.length">No free slots. Try another date or barber.</p>
+<label>Name<input v-model="f.name" autocomplete="name" required></label>
+<label>Mobile number<input v-model="f.phone" inputmode="numeric" pattern="[6-9][0-9]{9}" required></label>
+<label>Payment<select v-model="f.pay"><option value="online" v-if="s.online">Pay online with Razorpay</option><option value="shop">Pay at the shop</option></select></label></div></div>
+<p class="err" role="alert">{{err}}</p><button :disabled="busy">{{busy?'Please wait…':f.pay=='online'?'Pay and book':'Request booking'}}</button></form></section>
+<section><h2>From our chair</h2><blockquote v-for="t in s.testimonials.split('\n')">{{t}}</blockquote></section>
+<footer class="panel"><h2>Visit us</h2><p>{{s.address}}</p><p><a :href="'tel:'+s.phone">{{s.phone}}</a></p><p>Open {{s.open}} to {{s.close}} IST</p><p><a :href="'https://maps.google.com/?q='+encodeURIComponent(s.address)">Get directions</a></p></footer>
+</template></div><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script>
+const api=async(u,b,m)=>{const r=await fetch(u,b||m?{method:m||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Something went wrong. Try again.');return d};
+Vue.createApp({data:()=>({s:null,slots:[],done:null,busy:false,err:'',f:{serviceId:'',barber:'',date:'',time:'',name:'',phone:'',pay:'shop'}}),
+async mounted(){await this.site();setInterval(()=>this.site(),60000)},
+methods:{async site(){try{const first=!this.s;this.s=await api('/api/site');if(first){this.f.barber=this.s.barbers.split(',')[0].trim();if(this.s.online)this.f.pay='online'}}catch(e){this.err=e.message}},
+pick(id){this.done=null;this.f.serviceId=id;document.getElementById('book').scrollIntoView()},
+async load(){this.f.time='';this.slots=this.f.date?await api('/api/slots?'+new URLSearchParams(this.f)).catch(e=>(this.err=e.message,[])):[]},
+async book(){this.busy=true;this.err='';try{const r=await api('/api/book',this.f);if(r.booking){this.done=r.booking;return this.busy=false}
+const c=new Razorpay({key:r.order.key,order_id:r.order.id,amount:r.order.amount,currency:'INR',name:this.s.name,prefill:{name:this.f.name,contact:this.f.phone},
+handler:async p=>{try{this.done=(await api('/api/verify',p)).booking}catch(e){this.err=e.message+' Call the shop before paying again.'}this.busy=false},
+modal:{ondismiss:()=>{this.busy=false;this.err='Payment not completed. The slot is held for 15 minutes; choose another or call us.';this.load()}}});c.open()}
+catch(e){this.err=e.message;this.busy=false;this.load()}}}}).mount('#app')
+</script>

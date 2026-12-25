@@ -1,0 +1,19 @@
+<!doctype html><html lang="en-IN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Jost:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+<title>Shop admin</title><meta name="robots" content="noindex">
+<div id="app" v-cloak><section><h2>Shop admin</h2><p class="err" role="alert">{{msg}}</p>
+<form v-if="!d" @submit.prevent="login"><label>Password<input type="password" v-model="pw"></label><button>Log in</button></form>
+<template v-else><h3>Bookings</h3><button class="ghost" @click="load">Refresh</button>
+<div class="item" v-for="b in d.bookings">{{b.date}} {{b.time}}, {{b.barber}}: {{b.name}} ({{b.phone}}), {{b.service}} ₹{{b.price}}, {{b.status}}, {{b.paid?'paid '+b.payment_id:'unpaid'}}
+<div class="row"><button @click="act('/booking/'+b.id,{status:'confirmed'})">Accept</button><button class="ghost" @click="cancel(b)">Cancel</button></div></div>
+<h3>Services</h3><form class="item" v-for="x in [...d.services,n]" @submit.prevent="save(x)"><input v-model="x.name" placeholder="Name" aria-label="Name"><input v-model="x.about" placeholder="Description" aria-label="Description"><input type="number" v-model.number="x.price" placeholder="Price ₹" aria-label="Price"><input v-model="x.image" placeholder="https image link" aria-label="Image link"><div class="row"><button>{{x.id?'Save':'Add service'}}</button><button type="button" class="ghost" v-if="x.id" @click="del(x)">Delete</button></div></form>
+<h3>Shop settings</h3><form @submit.prevent="act('/settings',d.settings)"><label v-for="(v,k) in d.settings">{{labels[k]||k}}<select v-if="k=='override'" v-model="d.settings[k]"><option value="auto">Automatic</option><option value="open">Force open</option><option value="closed">Force closed</option></select><textarea v-else v-model="d.settings[k]"></textarea></label><button>Save settings</button></form></template></section></div><script>
+const api=async(u,b,m)=>{const r=await fetch(u,b||m?{method:m||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Something went wrong. Try again.');return d};
+Vue.createApp({data:()=>({d:null,pw:'',msg:'',n:{},labels:{open:'Opening time (HH:MM)',close:'Closing time (HH:MM)',closedDays:'Weekly days off (0 = Sunday, 1 = Monday)',override:'Shop status',slots:'Time slots',barbers:'Barber names (comma separated)',hero:'Main photo link',testimonials:'Testimonials (one per line)'}}),
+mounted(){this.load()},methods:{async load(){try{this.d=await api('/api/admin/data')}catch(e){this.d=null}},
+async login(){try{await api('/api/login',{password:this.pw});this.msg='';this.load()}catch(e){this.msg=e.message}},
+async act(u,b,m){try{await api('/api/admin'+u,b,m||'POST');this.msg='Saved';await this.load();return true}catch(e){this.msg=e.message}},
+async save(x){if(await this.act('/service',x))this.n={}},
+ask(k){if(this.armed===k)return true;this.armed=k;this.msg='Press again to confirm.'},
+del(x){if(this.ask('s'+x.id))this.act('/service/'+x.id,{},'DELETE')},
+cancel(b){if(this.ask('b'+b.id))this.act('/booking/'+b.id,{status:'cancelled'})}}}).mount('#app')
+</script>
